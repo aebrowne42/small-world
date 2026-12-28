@@ -1,0 +1,19 @@
+{
+  "settings": { "skyTop": "#7f9db5", "skyHorizon": "#e4e2da", "skyGround": "#6d7565", "ambient": 0.9, "realistic": true, "exposure": 1.3, "bloom": 0.15, "haze": 0.1 },
+  "objects": [
+    { "id": "game", "name": "Game", "scripts": [{ "file": "scripts/game.js" }] },
+    { "id": "tools", "name": "Tools", "scripts": [{ "file": "scripts/tools.js" }] },
+    { "id": "camera", "name": "Camera", "position": [12, 24, 24], "rotation": [-40, 28, 0], "camera": { "fov": 38, "far": 700 }, "scripts": [{ "file": "scripts/camera.js" }] },
+    { "id": "sun", "name": "Sun", "position": [-8, 14, 8], "rotation": [-44, -38, 0], "light": { "type": "sun", "color": "#fff0d8", "intensity": 1.35, "shadows": true }, "scripts": [{ "file": "scripts/sun.js" }] },
+    { "id": "ground", "name": "Ground", "scripts": [{ "file": "scripts/ground.js" }] },
+    { "id": "buildings", "name": "Buildings", "scripts": [{ "file": "scripts/buildings.js" }] },
+    { "id": "movers", "name": "Cars and people", "scripts": [{ "file": "scripts/movers.js" }] },
+    { "id": "trees", "name": "Trees", "scripts": [{ "file": "scripts/trees.js" }] },
+    { "id": "dust", "name": "Dust", "particles": { "playing": false, "life": 1.6, "speed": 0.8, "spread": 70, "size": 0.5, "endSize": 2.2, "drag": 2, "color": "#b7a88f", "endColor": "#c9bea9", "opacity": 0.28, "glow": false } },
+    { "id": "hud", "name": "Screen", "scripts": [{ "file": "scripts/hud.js" }] },
+    { "id": "sound", "name": "Sound", "scripts": [{ "file": "scripts/sound.js" }] },
+    { "id": "firs", "name": "Firs", "visible": false, "mesh": { "shape": "model", "model": "assets/nature/firs.glb" } },
+    { "id": "birches", "name": "Birches", "visible": false, "mesh": { "shape": "model", "model": "assets/nature/plants.glb" } },
+    { "id": "note", "name": "Note", "position": [0, 2.5, 0], "rotation": [-15, 28, 0], "mesh": { "shape": "text", "text": "City\nPress Play (F5): scripts build the land\nand the city when the game starts", "color": "#ffffff" } }
+  ]
+}
