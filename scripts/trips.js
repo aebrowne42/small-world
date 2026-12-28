@@ -19,6 +19,9 @@ export const HABITS = {
 const PASSING = ['On the way to the coast', 'Driving home from a long trip', 'Visiting family in another city', 'On a business trip', 'On the way to the mountains', 'Going to a concert in the next city', 'Moving to another city'];
 const HAULING = ['Taking furniture to another city', 'Taking food to the next city', 'Bringing parts to a factory', 'Taking parcels to the next city', 'Driving back empty'];
 
+/** The way out of a family home, from where somebody stands to the street. */
+const leaving = (plan, [x, z]) => { const way = plan.path(x, z, plan.around(...plan.exit.spot, 0.3)); return way && [[x, z], ...way]; };
+
 export class Trips {
   /** `look(place)` says where the door of a building is and where cars can stand: { door: [x, z], cars: [[x, z], ...] } in metres on its lot. */
   constructor(city, look, habits = {}, dice = Math.random) {
@@ -60,22 +63,24 @@ export class Trips {
     for (const [id, side] of [[cell.id, south], [cell.id, !south], [west, south], [east, south], [west, !south], [east, !south]]) { const spot = this.curbSpot(id, side); if (spot) return spot; }
     return null;
   }
-  /** Where people on foot come out of a building, or out of a car at the street. */
-  door(place) {
-    const { door: [dx, dz], cars } = this.look(place), blocked = cars.some(([x]) => Math.abs(x - dx) < 1.2), lead = [[dx, dz]];
+  /** Where people on foot come out of a building, or out of a car at the street. `start`: where somebody of a family stands in the house right now. */
+  door(place, start = null) {
+    const { door: [dx, dz], cars, plan } = this.look(place), blocked = !plan && cars.some(([x]) => Math.abs(x - dx) < 1.2), lead = plan ? (start && leaving(plan, start)) || [...plan.exit.way] : [[dx, dz]];
     if (blocked) lead.push([dx, dz + 0.9], [dx + 1.5, dz + 0.9]);      // a car can stand in front of the door: go around it
     const spots = lead.map((p) => this.onLot(place.i, ...p)), cell = this.roads.front(this.city.lot(place.i), ...spots.at(-1)), [u, v] = cell?.uv(...spots.at(-1)) ?? [0, 0]; return { i: cell?.id, south: v > 0, u, lead: spots };
   }
   /** The way on foot from a parked car to a door. */
-  fromCar(spot, place) {
-    if (spot.lot !== place.i) { const cell = this.roads.cells.get(spot.cell); return cell ? this.walkers.route({ i: spot.cell, south: spot.south, u: spot.u, lead: [cell.at(spot.u, spot.v + (spot.south ? 1.3 : -1.3))] }, this.door(place), this.between(-0.4, 0.4)) : null; }
-    const { cars, door: [dx, dz] } = this.look(place), [cx, cz] = cars[spot.n], x = cx + (Math.sign(dx - cx) || 1) * 1.4, z = place.type === SHOPS ? dz + 0.9 : cz;
+  fromCar(spot, place, start = null) {
+    if (spot.lot !== place.i) { const cell = this.roads.cells.get(spot.cell); return cell ? this.walkers.route({ i: spot.cell, south: spot.south, u: spot.u, lead: [cell.at(spot.u, spot.v + (spot.south ? 1.3 : -1.3))] }, this.door(place, start), this.between(-0.4, 0.4)) : null; }
+    const { cars, door: [dx, dz], plan } = this.look(place), [cx, cz] = cars[spot.n] ?? [0, 4.5];
+    if (plan) { const to = start ?? plan.exit.door ?? plan.exit.spot, side = [-1.3, 1.3].map((n) => [cx + n, cz]).filter(([x]) => Math.abs(x) < 7).map(([x, z]) => [[x, z], ...(plan.path(x, z, plan.around(...to, 0.6)) ?? [])]).sort((a, b) => (b.length > 1) - (a.length > 1) || Math.abs(a[0][0] - to[0]) - Math.abs(b[0][0] - to[0]))[0]; return [...side, to].map((p) => { const [x, z] = this.onLot(place.i, ...p); return { x, z }; }); }
+    const x = cx + (Math.sign(dx - cx) || 1) * 1.4, z = place.type === SHOPS ? dz + 0.9 : cz;
     return [[x, cz], [x, z], [dx, z], [dx, dz]].map((p) => { const [a, b] = this.onLot(place.i, ...p); return { x: a, z: b }; });
   }
 
   // ---- the cars of the people who live here ----
   garage(place) {
-    if (!this.garages.has(place)) this.garages.set(place, []);
+    if (!this.garages.has(place)) this.garages.set(place, []);      // a list of cars for each home
     return this.garages.get(place);
   }
   /** Every home gets the cars that it should have. */
@@ -86,10 +91,12 @@ export class Trips {
       if (p.type !== HOMES || p.built < 1 || !p.people || this.arriving.has(p)) continue;
       const cars = this.garage(p);
       this.look(p).cars.forEach((_, n) => { if (this.hasCar(p, n) && !cars.some((c) => c.n === n)) { const spot = this.lotSpot(p, n); traffic.put(this.homeCar(p, n, spot), spot); } });
-      if (p.people > 1 && luck(p.i, 4) < this.habits.secondCars && !cars.some((c) => c.n === 9)) { const { cell, south } = this.front(p), spot = this.curbSpot(cell?.id, south); if (spot) traffic.put(this.homeCar(p, 9, spot), spot); }
+      if (p.home) for (const c of [...cars]) if (!c.away && c.keeps && c.n !== 9 && !this.fits(p, c)) { traffic.remove(c); cars.splice(cars.indexOf(c), 1); }      // the driveway has been moved
+      if (p.people > 1 && !p.home && luck(p.i, 4) < this.habits.secondCars && !cars.some((c) => c.n === 9)) { const { cell, south } = this.front(p), spot = this.curbSpot(cell?.id, south); if (spot) traffic.put(this.homeCar(p, 9, spot), spot); }
     }
   }
-  hasCar(p, n) { return p.people > n * 2 && luck(p.i, n + 5) < 0.75; }
+  fits(p, car) { const c = this.look(p).cars[car.n]; if (!c) return false; const [x, z] = this.onLot(p.i, ...c); return Math.hypot(car.keeps.x - x, car.keeps.z - z) < 0.1; }
+  hasCar(p, n) { return p.home ? !!p.people && n < this.look(p).cars.length : p.people > n * 2 && luck(p.i, n + 5) < 0.75; }
   homeCar(p, n, spot) { const l = luck(p.i * 7 + n, 1), car = this.traffic.make(l < 0.45 ? 'sedan' : l < 0.86 ? 'wagon' : 'pickup', luck(p.i * 7 + n, 2), { n, keeps: spot }); this.garage(p).push(car); return car; }
 
   // ---- trips ----
@@ -113,15 +120,15 @@ export class Trips {
   /** Somebody goes to a place, stays for a while, and comes home again. On foot when it is near, or else by car. */
   *visit(who, place, why, stay, whyBack, bag) {
     const home = who.home, { x: ax, z: az } = this.city.lot(home.i), { x: bx, z: bz } = this.city.lot(place.i), far = Math.abs(ax - bx) + Math.abs(az - bz) + (az * bz < 0 ? 70 : 0);
-    const car = far > 130 && !(far < 260 && this.dice() < 0.45) && this.traffic.cars.length < this.habits.mostCars ? this.garage(home).find((c) => c.spot && !c.away) : null, spot = car && this.findSpot(place);
+    const car = far > 130 && !(far < 260 && this.dice() < 0.45) && (who.sent || this.traffic.cars.length < this.habits.mostCars) ? this.garage(home).find((c) => c.spot && !c.away) : null, spot = car && this.findSpot(place);
     if (car && spot) {
       const at = car.keeps; car.away = true;
       this.traffic.taken.set(spot.key, car);
-      yield this.walk(who, Walkers.back(this.fromCar(at, home)), why);
+      yield this.walk(who, Walkers.back(this.fromCar(at, home, who.start)), why); who.start = null;
       Object.assign(car, { why, who });
       if (car.spot && (yield this.traffic.drive(car, spot)) && this.stands(place)) {
         yield this.walk(who, this.fromCar(spot, place), why);
-        yield* this.inside(place, stay);
+        yield* this.inside(place, stay, who);
         if (this.stands(place)) yield this.walk(who, Walkers.back(this.fromCar(spot, place)), whyBack, { bag });
       }
       car.why = whyBack;
@@ -130,28 +137,28 @@ export class Trips {
         if (this.stands(home)) yield this.walk(who, this.fromCar(at, home), whyBack, { bag });
       } else { car.why = { title: 'Staying with friends', text: 'Until there is a new home in the city' }; yield this.traffic.drive(car, 'out'); }
       car.away = false; if (!this.stands(home)) this.traffic.remove(car);
-    } else if (far < 420 && this.walkers.all.length < this.habits.mostWalkers) {
-      const off = this.between(-0.55, 0.55), way = this.walkers.route(this.door(home), this.door(place), off); if (!way) return;
+    } else if (who.sent || (far < 420 && this.walkers.all.length < this.habits.mostWalkers)) {
+      const off = this.between(-0.55, 0.55), way = this.walkers.route(this.door(home, who.start), this.door(place), off); if (!way) return; who.start = null;
       const w = this.walk(who, way, why); yield w;
       if (w.lost || !this.stands(place)) return;
-      yield* this.inside(place, stay);
+      yield* this.inside(place, stay, who);
       if (this.stands(home) && this.stands(place)) yield this.walk(who, this.walkers.route(this.door(place), this.door(home), -off), whyBack, { bag });
     }
   }
-  *inside(place, seconds) { this.inShops++; for (let s = 0; s < seconds && this.stands(place); s++) yield 1; this.inShops--; }
+  *inside(place, seconds, who = {}) { this.inShops++; who.inside = place; for (let s = 0; s < seconds && this.stands(place) && !who.back; s++) yield 1; who.inside = null; this.inShops--; }
 
   *stroll(who) {
-    const { home } = who, dog = luck(home.i, 77) < 0.4, off = this.between(-0.5, 0.5), title = dog ? 'Walking the dog' : 'Out for a walk';
-    let way = this.walkers.around(this.door(home), home.i, off);
-    if (!way) { const near = [...this.city.places.values()].filter((p) => p !== home && this.far(p, home) < 130); if (!near.length) return; const to = this.door(this.pick(near)), go = this.walkers.route(this.door(home), { ...to, lead: [] }, off), back = this.walkers.route({ ...to, lead: [] }, this.door(home), -off); if (!go || !back) return; way = [...go, ...back]; }
+    const { home } = who, dog = !home.home && luck(home.i, 77) < 0.4, off = this.between(-0.5, 0.5), title = dog ? 'Walking the dog' : 'Out for a walk';
+    const from = this.door(home, who.start), here = this.door(home); let way = this.walkers.around(from, home.i, off, here);
+    if (!way) { const near = [...this.city.places.values()].filter((p) => p !== home && this.far(p, home) < 130); if (!near.length) return; const to = this.door(this.pick(near)), go = this.walkers.route(from, { ...to, lead: [] }, off), back = this.walkers.route({ ...to, lead: [] }, here, -off); if (!go || !back) return; way = [...go, ...back]; }
     yield this.walk(who, way, { title, text: 'Once around the neighborhood' }, { dog });
   }
 
   /** One of the people who are at home sets out. */
   someoneGoes() {
-    const { homes } = this.city, home = this.pick(homes); if (!home?.people || home.built < 1 || this.arriving.has(home)) return;
+    const { homes } = this.city, home = this.pick(homes); if (!home?.people || home.built < 1 || this.arriving.has(home) || home === this.playing) return;      // the family that you play goes when you say so
     const n = Math.floor(this.dice() * home.people), out = this.out.get(home) ?? this.out.set(home, new Set()).get(home); if (out.has(n)) return;
-    const shops = this.open.filter((s) => this.stands(s)), who = { home, n, works: n < home.work.length }, other = this.dice(); let steps;
+    const shops = this.open.filter((s) => this.stands(s)), who = { home, n, works: n < home.work.length }, other = this.dice(); let steps; if (home.home) (this.sent ??= new Map()).set(`${home.i}/${n}`, who);
     if (who.works && this.dice() < 0.8) {
       const shop = this.city.places.get(home.work[n]); if (!shop || shop.built < 1) return;
       steps = this.visit(who, shop, { title: 'Going to work', text: `At ${shop.name}` }, this.between(60, 150), { title: 'Coming home from work', text: `From ${shop.name}` });
@@ -166,6 +173,22 @@ export class Trips {
     out.add(n);
     this.begin((function* () { yield* steps; out.delete(n); })());
   }
+
+  /** Sends somebody of a family that you play somewhere: to a building, or for a walk (null). `start` is where they stand on their lot. Gives false when there is no street. */
+  send(home, n, place, start) {
+    if (!this.front(home).cell || (place && (!this.stands(place) || !this.front(place).cell))) return false;
+    const who = { home, n, works: n < home.work.length, sent: true, start }, out = this.out.get(home) ?? this.out.set(home, new Set()).get(home); if (out.has(n)) return false; let steps;
+    if (!place) steps = this.stroll(who);
+    else if (place.type === SHOPS && home.work[n] === place.i) steps = this.visit(who, place, { title: 'Going to work', text: `At ${place.name}` }, 60, { title: 'Coming home from work', text: `From ${place.name}` });
+    else if (place.type === SHOPS) { const { errand: [going, coming], bag } = KINDS[place.kind]; steps = this.visit(who, place, { title: going, text: `At ${place.name}` }, 15, { title: coming, text: `From ${place.name}` }, bag); }
+    else steps = this.visit(who, place, { title: 'Visiting friends', text: place.home ? `At the home of the ${place.home.name} family` : `In a home of ${place.people}` }, 25, { title: 'Coming home from friends', text: 'It was a nice visit' });
+    (this.sent ??= new Map()).set(`${home.i}/${n}`, who); out.add(n); this.begin((function* () { yield* steps; out.delete(n); })()); return true;
+  }
+  /** Where somebody of a family is while they are out: a walker, a car, or the building they are in. */
+  find(home, n) { const is = (o) => o.who?.home === home && o.who.n === n; return this.walkers.all.find(is) ?? this.traffic.cars.find(is) ?? this.sent?.get(`${home.i}/${n}`)?.inside ?? null; }
+  /** Where somebody comes back into the house, in metres on the lot. */
+  lastSeen(home) { return home.home?.plan.exit.door ?? null; }
+  comeBack(home, n) { const who = this.sent?.get(`${home.i}/${n}`); if (who) who.back = true; }
 
   // ---- from outside ----
   *comeIn(car, end, goal) { while (!this.traffic.roomAt(end)) yield 0.5; return yield this.traffic.drive(car, goal, end); }

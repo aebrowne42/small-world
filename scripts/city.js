@@ -1,6 +1,7 @@
 // The rules of the city: who moves in, what gets built, who works where. Nothing in here knows about pictures.
 import { COLS, ROWS, HOMES, NONE, SHOPS, at, facing, forLot, xOf, zOf } from './map.js';
 import { OWN_LOTS, OwnRoads, spots, squareOf } from './ownroads.js';
+import { Plan } from './plan.js';
 import { KINDS } from './shops.js';
 import { layStreets, openLots, waysOf } from './streets.js';
 import { LOT, middleOf } from './world.js';
@@ -97,6 +98,9 @@ export class City {
   }
   /** Zones lots, or clears them, together with `roads` that you have built. Gives how many lots and roads that were. */
   setZone(lots, type, roads = []) {
+    if (type === NONE) {      // the homes of your own families stay, and so do the roads they live at. They can only move out themselves
+      roads = roads.filter((id) => ![...this.own.lots.values()].some((l) => l.road === id && this.places.get(l.i)?.home)); lots = lots.filter((i) => !this.places.get(i)?.home && !(i >= OWN_LOTS && !this.own.lots.has(i)));
+    }
     if (!lots.length && !roads.length) return 0;
     const { own } = this, beside = lots.filter((i) => i >= OWN_LOTS); let grid = lots.filter((i) => i < OWN_LOTS);
     if (type === NONE) {
@@ -125,9 +129,27 @@ export class City {
     this.streets = laid.streets; own.offer(laid.nodes); this.open = openLots(this.streets, own);
     this.lost = [...own.lots.values()].some((l) => !laid.nodes.has(own.roads.get(l.road)?.a[0]));
   }
+
+  // ---- your own families ----
+  /** All homes that you have made yourself. */
+  get families() { const { homes } = this; if (this.lists.families?.of !== homes) this.lists.families = Object.assign(homes.filter((h) => h.home), { of: homes }); return this.lists.families; }
+  /** Why a family cannot move to this lot, or null when it can. */
+  whyNot(i) { const p = this.places.get(i); if (p) return p.home ? `The ${p.home.name} family lives here` : p.type === HOMES ? 'Somebody lives here already' : 'A shop stands here'; if (this.zoneOf(i) === SHOPS) return 'This is a business district'; return this.zoneOf(i) === HOMES || this.open.has(i) || this.own.offers.has(i) ? null : 'There is no lot here'; }
+  /** A family of yours moves to a lot: { name, members }. Everything about its home is in `home`. */
+  settle(i, { name, members }, plan = new Plan()) {
+    if (this.whyNot(i)) return null; if (this.zoneOf(i) !== HOMES) this.setZone([i], HOMES); if (this.zoneOf(i) !== HOMES) return null;
+    const place = { i, type: HOMES, look: this.dice(), built: 1, people: 0, work: [], home: { name, members: [], plan } }; this.places.set(i, place); this.change(place, { name, members }); this.tell('family', i); return place;
+  }
+  /** Other people in the family, or other names. Grown-ups come first, because only they go to work. */
+  change(place, { name, members }) { place.home.name = name; place.home.members = [...members.filter((m) => !m.child), ...members.filter((m) => m.child)]; place.people = members.length; place.work.length = Math.min(place.work.length, this.adults(place)); this.changed++; }
+  /** How many in a home can go to work. */
+  adults(h) { return h.home ? h.home.members.filter((m) => !m.child).length : h.people; }
+  /** The family leaves its home and looks for another one in the city, like everybody else. */
+  moveOut(i) { const p = this.places.get(i); if (!p?.home) return; delete p.home; this.tearDown(i); this.tell('cleared', i); }
+
   tearDown(i) {
     const place = this.places.get(i);
-    if (!place) return;
+    if (!place || place.home) return;
     if (place.type === HOMES && place.people) this.waiting.unshift(place.people);     // they look for another home here
     if (place.type === SHOPS) for (const h of this.homes) h.work = h.work.filter((w) => w !== i);
     this.places.delete(i);
@@ -165,15 +187,16 @@ export class City {
 
     // Every shop finds at most one new worker a day. First all are counted once, because asking every home for every shop takes far too long in a big city
     const staff = new Map(), able = []; let working = 0;
-    for (const h of homes) { for (const w of h.work) staff.set(w, (staff.get(w) ?? 0) + 1); working += h.work.length; if (h.work.length < h.people) able.push(h); }
+    for (const h of homes) { for (const w of h.work) staff.set(w, (staff.get(w) ?? 0) + 1); working += h.work.length; if (h.work.length < this.adults(h)) able.push(h); }
     for (const s of this.shops) {
       if (s.built < 1 || working >= people * rules.workers || !able.length || (staff.get(s.i) ?? 0) >= KINDS[s.kind].jobs) continue;
       const n = Math.floor(this.dice() * able.length), h = able[n]; h.work.push(s.i); working++;
-      if (h.work.length >= h.people) { able[n] = able.at(-1); able.pop(); }
+      if (h.work.length >= this.adults(h)) { able[n] = able.at(-1); able.pop(); }
     }
 
     // Families grow, and grown-up children look for a home of their own
     for (const h of homes) {
+      if (h.home) continue;      // you decide who belongs to your own families
       if (h.people >= 2 && h.people < rules.mostInHome && this.dice() < rules.babies / YEAR) { h.people++; this.tell('born', h.i); }
       else if (h.people >= 4 && this.dice() < rules.movingOut / YEAR) { h.people--; h.work.length = Math.min(h.work.length, h.people); this.waiting.push(1); }
     }
@@ -199,15 +222,15 @@ export class City {
   // ---- saving ----
   toJSON() {
     const { day, waiting, coming, monthStart } = this;
-    return { version: 3, day, waiting, coming, monthStart, zone: this.zone.join(''), streets: [...this.streets], places: [...this.places.values()], own: this.own };
+    return { version: 5, day, waiting, coming, monthStart, zone: this.zone.join(''), streets: [...this.streets], places: [...this.places.values()], own: this.own };
   }
   static from(saved, rules, dice) {
-    if (![1, 2, 3].includes(saved?.version) || saved.zone?.length !== COLS * ROWS) return null;     // from another version of the game
+    if (![1, 2, 3, 4, 5].includes(saved?.version) || saved.zone?.length !== COLS * ROWS) return null;     // from another version of the game
     const city = new City(rules, dice);
     Object.assign(city, { day: saved.day, waiting: saved.waiting, coming: saved.coming, monthStart: saved.monthStart });
     city.zone = Uint8Array.from(saved.zone, Number);
     city.own.load(saved.own);
-    city.places = new Map(saved.places.map((p) => [p.i, p]));
+    city.places = new Map(saved.places.map((p) => [p.i, p.home ? { ...p, home: { ...p.home, plan: Plan.from(p.home.plan) } } : p]));
     // Version 1 had houses where the wide highway is now. Those families look for another home.
     if (saved.version === 1) city.zone.forEach((type, i) => { if (type && !forLot(xOf(i), zOf(i))) { city.tearDown(i); city.zone[i] = NONE; } });
     city.layout(saved.streets);

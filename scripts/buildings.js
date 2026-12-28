@@ -34,7 +34,7 @@ export default class Buildings extends Script {
 
   /** The house that somebody has picked for this lot. */
   houseOf(place) { return Math.floor(place.look * this.houses.length) % this.houses.length; }
-  modelOf(place) { return place.type === HOMES ? this.houses[this.houseOf(place)] : this.stores[place.kind]; }
+  modelOf(place) { return place.home ? place.home.plan.model : place.type === HOMES ? this.houses[this.houseOf(place)] : this.stores[place.kind]; }
   /** Where a spot of a lot is in the world. x and z are metres from its middle, and +z is the street. */
   onLot(i, x = 0, z = 0) { const l = world.game.city.lot(i), c = Math.cos(l.turn), s = Math.sin(l.turn); return [(l.x + x * c + z * s) * METRE, (l.z - x * s + z * c) * METRE]; }
   /** Puts a building onto its lot. */
@@ -61,6 +61,7 @@ export default class Buildings extends Script {
     for (const [i, p] of placed) if (city.places.get(i) !== p) { herds[this.nameOf(p)].take(i); placed.delete(i); }
     this.sites = [];
     for (const p of city.places.values()) {
+      if (p.home) continue;      // see homes.js
       if (p.built < 1) this.sites.push(p);
       else if (!placed.has(p.i) && !this.rising.has(p.i)) { herds[this.nameOf(p)].put(p.i, this.stand(p.i), this.paintsOf(p)); placed.set(p.i, p); }
     }

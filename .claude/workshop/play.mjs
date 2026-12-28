@@ -35,6 +35,7 @@ export async function game({ seed = Number(process.env.SEED ?? 1), width = 1600,
   };
   await begin();
   // When a test stops half way, say what the game itself printed, and do not leave a browser behind.
+  process.stdout.on('error', () => browser.close().catch(() => {}).then(() => process.exit(1)));      // somebody stopped reading, such as `| head`. Without this it would try to report that for ever
   process.on('uncaughtException', async (e) => { console.log(`STOPPED: ${String(e.stack).split('\n').slice(0, 4).join('\n')}`); console.log([...new Set(problems())].slice(0, 6).join('\n').slice(0, 2500)); await browser.close().catch(() => {}); process.exit(1); });
   return {
     browser, page, log, problems, begin, took: Date.now() - t0,

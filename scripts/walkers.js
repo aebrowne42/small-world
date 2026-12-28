@@ -49,15 +49,15 @@ export class Walkers {
     return path && [...begin, ...path.flatMap(spot), ...finish];
   }
   /** Once around the block, without crossing a street. Null when there is no street all around it. */
-  around(a, i, off = 0) {
+  around(a, i, off = 0, b = a) {      // b: where you come back to
     if (a.i < 0 || i >= COLS * ROWS) return null;
     const c = Math.floor(xOf(i) / 7) * 7, r = Math.floor(zOf(i) / 3) * 3, { cells } = this.roads;
     for (let n = 0; n <= 7; n++) if (!cells.has(at(c + n, r)) || !cells.has(at(c + n, r + 3))) return null;
     for (const x of [c, c + 7]) for (const z of [r + 1, r + 2]) if (!cells.has(at(x, z))) return null;
     const round = [at(c, r) * 4 + 3, at(c + 7, r) * 4 + 2, at(c + 7, r + 3) * 4, at(c, r + 3) * 4 + 1].map((key) => { const [x, z] = this.corner(key, off); return { x, z }; });
     const order = a.south ? [round[1], round[2], round[3], round[0]] : [round[3], round[0], round[1], round[2]];      // begins with the next corner of this side
-    const door = [...a.lead.map(([x, z]) => ({ x, z })), { x: middleOf(a.i)[0] + a.u, z: middleOf(a.i)[1] + (a.south ? WALK + off : -WALK - off) }];
-    return [...door, ...(this.dice() < 0.5 ? order : order.reverse()), ...door.slice().reverse()];
+    const door = (d) => [...d.lead.map(([x, z]) => ({ x, z })), { x: middleOf(a.i)[0] + d.u, z: middleOf(a.i)[1] + (a.south ? WALK + off : -WALK - off) }];
+    return [...door(a), ...(this.dice() < 0.5 ? order : order.reverse()), ...door(b).reverse()];
   }
   /** The same way in the other direction. */
   static back(points) { return points && points.map(({ x, z }, n) => ({ x, z, over: points[n + 1]?.over })).reverse(); }

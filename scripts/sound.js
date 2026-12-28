@@ -1,4 +1,4 @@
-// Sounds: hammering where somebody builds, birds and wind. All of them come from other games of yours, see assets/CREDITS.md.
+// Sounds: hammering where somebody builds, birds and wind. Where they come from: assets/CREDITS.md.
 import { Script, audio, clamp, save } from 'spritez';
 import { METRE, world } from './world.js';
 
@@ -11,7 +11,7 @@ export default class Sound extends Script {
     world.sound = this;
     this.last = {}; this.quiet = save.get('quiet', false); this.nextBird = 3; this.nextKnock = 0;
     audio.prepare(...Object.keys(LOUD).map((n) => `assets/sounds/${n}.wav`), ...[1, 2, 3, 4, 5].map((n) => `assets/sounds/bird${n}.wav`));
-    this.breeze = audio.play('assets/sounds/breeze.ogg', { loop: true, volume: this.quiet ? 0 : this.wind });
+    this.breeze = audio.play('assets/sounds/breeze.wav', { loop: true, volume: this.quiet ? 0 : this.wind });
   }
   toggle() { this.quiet = !this.quiet; save.set('quiet', this.quiet); this.breeze.volume = this.quiet ? 0 : this.wind; }
 

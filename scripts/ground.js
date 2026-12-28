@@ -130,7 +130,7 @@ const DRAW = `
   diffuseColor.rgb = ink;`;
 
 export default class Ground extends Script {
-  static props = { homesColor: '#ffc23d', shopsColor: '#3da5ff', clearColor: '#ff4a36', roadColor: '#dfe9f2' };      // the colours of the zones, of "Clear", and of a road that you are planning
+  static props = { homesColor: '#ffc23d', shopsColor: '#3da5ff', clearColor: '#ff4a36', roadColor: '#dfe9f2', familyColor: '#6fd08a' };      // the colours of the zones, of "Clear", of a road that you are planning, and of a lot for a family of yours
 
   start() {
     world.ground = this;
@@ -140,7 +140,7 @@ export default class Ground extends Script {
     const grass = new THREE.TextureLoader().load(ui.url('assets/surfaces/grass.webp'));
     grass.wrapS = grass.wrapT = THREE.RepeatWrapping; grass.colorSpace = THREE.SRGBColorSpace; grass.anisotropy = 8;
     const color = (c) => new THREE.Color(c);
-    this.hues = { homes: color(this.homesColor), shops: color(this.shopsColor), clear: color(this.clearColor), road: color(this.roadColor) };
+    this.hues = { homes: color(this.homesColor), shops: color(this.shopsColor), clear: color(this.clearColor), road: color(this.roadColor), family: color(this.familyColor) };
     this.own = new OwnGround();
     this.look = { gMap: { value: this.map }, gRoads: { value: this.own.roadMap }, gLotMap: { value: this.own.lotMap }, gLots: { value: this.own.lotData }, gGrass: { value: grass }, gHomes: { value: this.hues.homes }, gShops: { value: this.hues.shops }, gHue: { value: color('#fff') }, gLines: { value: 0 } };
     const g = new THREE.PlaneGeometry(WIDE, WIDE, 190, 190).rotateX(-Math.PI / 2), p = g.attributes.position;

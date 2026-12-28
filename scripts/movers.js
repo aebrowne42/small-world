@@ -53,6 +53,7 @@ export default class Movers extends Script {
 
   /** The same person always looks the same. */
   dress({ who: { home, n, works } }) {
+    const m = home.home?.members[n]; if (m) return { shape: m.hair === 6 ? 3 : m.clothes === 2 ? 2 : m.hair === 2 || m.hair === 3 ? 1 : 0, size: m.child ? 0.72 : 1, shirt: SHIRTS[m.top], trousers: TROUSERS[m.legs], skin: SKINS[m.skin], bag: PAPER[0], fur: FUR[0], dog: 1 };      // somebody that you have made yourself
     const me = home.i * 9 + n, old = !works && luck(me, 1) < 0.5;
     return { shape: old ? 4 + (luck(me, 2) < 0.5 ? 1 : 0) : Math.floor(luck(me, 2) * 4), size: 0.94 + luck(me, 3) * 0.12, shirt: one(SHIRTS, luck(me, 4)), trousers: one(TROUSERS, luck(me, 5)), skin: one(SKINS, luck(me, 6)), bag: one(PAPER, luck(me, 7)), fur: one(FUR, luck(home.i, 8)), dog: 0.8 + luck(home.i, 9) * 0.35 };
   }
@@ -60,7 +61,7 @@ export default class Movers extends Script {
     const { people } = this;
     for (const h of Object.values(people)) h.begin();
     for (const w of walkers.all) {
-      if (!seen(w)) continue;
+      if (!seen(w) || (w.who.home === world.game.life.playing && w.who.n < 60)) continue;      // the family that you play is drawn by homes.js
       const look = w.look ??= this.dress(w), step = w.steps * Math.PI * 2 / 1.5, bob = Math.abs(Math.cos(step)) * 0.03 * w.moving;
       people[look.shape].add(w.x, bob, w.z, w.turn, look.shirt, look.trousers, look.skin, step, w.moving, look.size);
       if (w.bag) people.bag.add(w.x, bob, w.z, w.turn, look.bag, null, null, step, w.moving * 0.6, look.size);

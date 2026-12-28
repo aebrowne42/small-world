@@ -1,6 +1,7 @@
 // Trees and bushes: woods on free land, and trees in the gardens. The models come from another game of yours (CS-NO).
 import * as THREE from 'three';
 import { Script, scene } from 'spritez';
+import { ITEMS } from './catalog.js';
 import { COLS, ROWS, at, forStreet } from './map.js';
 import { heightAt } from './ground.js';
 import { Standing, view } from './view.js';
@@ -69,11 +70,14 @@ export default class Trees extends Script {
 
   lateUpdate() {
     if (!this.ready && !(this.ready = this.load())) return;
-    const { city, opened } = world.game, stamp = `${opened} ${city.built}`;
+    const { city, opened } = world.game, stamp = `${opened} ${city.built} ${city.families.map((p) => p.home.plan.stamp).join()} ${world.home?.builder.moving ?? ''}`;
     if (stamp !== this.shown) { this.shown = stamp; this.arrange(city); }
     for (const kind of Object.values(this.kinds)) this.show(kind);
   }
 
+  /** The garden of a family home is planted again whenever something there has changed. */
+  stampOf(place) { const { builder } = world.home ?? {}; return place.home ? `${place.home.plan.stamp} ${world.home?.place === place ? builder.moving : ''}` : ''; }
+  own(place, ids) { for (const t of place.home.plan.things) { const name = ITEMS[t.id].tree; if (!name || (world.home?.place === place && world.home.builder.moving === t.n)) continue; const [x, z] = world.buildings.onLot(place.i, t.x, t.z), id = `${place.i} ${t.n}`; this.plant(id, name, x, z, t.n * 2.4, (name.startsWith('bush') ? 0.8 : 0.52 + luck(t.n, 3) * 0.14) * (t.big ?? 1)); ids.push(id); } }
   /** Only touches what is different from last time. */
   arrange(city) {
     const { own } = city, laid = `${world.game.opened} ${own.stamp}`; if (laid !== this.laid) { this.laid = laid; for (const t of this.wild) t.gone = own.covered.has(t.square) && own.blocks(t.x / METRE, t.z / METRE); }
@@ -81,10 +85,10 @@ export default class Trees extends Script {
       const grows = t.square < 0 || !(t.gone || city.zone[t.square] || city.streets.has(t.square)), id = `wild ${n}`;
       if (grows !== this.names.has(id)) { if (grows) this.plant(id, t.kind, t.x, t.z, t.turn, t.scale, t.y); else this.take(id); }
     });
-    for (const [i, garden] of this.gardens) if (city.places.get(i) !== garden.place) { garden.ids.forEach((id) => this.take(id)); this.gardens.delete(i); }
+    for (const [i, garden] of this.gardens) if (city.places.get(i) !== garden.place || garden.stamp !== this.stampOf(garden.place)) { garden.ids.forEach((id) => this.take(id)); this.gardens.delete(i); }
     for (const place of city.places.values()) {
       if (place.built < 1 || this.gardens.has(place.i)) continue;
-      const ids = []; this.gardens.set(place.i, { place, ids });
+      const ids = []; this.gardens.set(place.i, { place, ids, stamp: this.stampOf(place) }); if (place.home) { this.own(place, ids); continue; }
       world.buildings.modelOf(place).greens.forEach(([gx, gz, what], n) => {
         const s = luck(place.i, n + 40); if (what === 'tree' && s < 0.25) return;       // not every garden is the same
         const [x, z] = world.buildings.onLot(place.i, gx, gz), names = what === 'bush' ? BUSHES : s < 0.4 ? FIRS : BIRCHES, id = `${place.i} ${n}`;

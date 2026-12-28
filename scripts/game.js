@@ -43,7 +43,9 @@ export default class Game extends Script {
   update(dt) {
     if (!this.life) this.wake();
     const running = this.speed && time.scale, much = this.speed > 1 ? this.fast : 1;
-    if (running) this.city.step(dt / this.secondsPerDay * much);
+    // With a family the days go by much slower, and while you build they stand still. Nobody loses anything by that
+    const { home } = world, day = home?.mode === 'live' ? home.familyDay : this.secondsPerDay;
+    if (running && home?.mode !== 'build') this.city.step(dt / day * much);
     this.news = this.city.events.splice(0);
     this.life.hear(this.news);
     if (running) this.life.step(dt * much);

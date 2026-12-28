@@ -3,7 +3,7 @@ import { Script, input, save, scene } from 'spritez';
 import { COLS, HOMES, NONE, ROWS, SHOPS, at } from './map.js';
 import { LOT, METRE, squareAt, world } from './world.js';
 
-const TYPES = { homes: HOMES, shops: SHOPS, clear: NONE }, KEYS = { 1: 'homes', 2: 'shops', 3: 'clear', 4: 'road' };
+const TYPES = { homes: HOMES, shops: SHOPS, clear: NONE }, KEYS = { 1: 'homes', 2: 'shops', 3: 'clear', 4: 'road', 5: 'family' };
 
 export default class Tools extends Script {
   start() { world.tools = this; this.tool = null; this.from = null; this.hover = null; this.mover = null; this.dragging = false; this.curved = save.get('curved', false); }
@@ -15,10 +15,13 @@ export default class Tools extends Script {
 
   update() {
     const { city, opened } = world.game, { mouse } = input, on = document.elementFromPoint(mouse.x, mouse.y)?.tagName === 'CANVAS', p = scene.mouseOn(0);
+    if (input.pressed('space') && !world.home?.asking) world.game.speed = world.game.speed ? 0 : 1;
+    if (world.home?.asking || world.home?.inCity === false) {      // you are with a family: see home.js
+      this.dragging = input.held('mouse-right', 'mouse-middle') && !world.home.asking; this.hover = this.mover = this.lots = this.plan = null; this.opened = opened; if (world.home.asking?.lot >= 0) world.ground?.mark('family', [world.home.asking.lot]); else this.nothing(); return;
+    }
     for (const [key, tool] of Object.entries(KEYS)) if (input.pressed(key)) this.take(tool);
     if (input.pressed('c') && this.tool === 'road') this.bend(!this.curved);
     if (input.pressed('escape')) { if (this.from) this.from = null; else this.tool = null; }
-    if (input.pressed('space')) world.game.speed = world.game.speed ? 0 : 1;
     if (this.opened !== opened) { this.opened = opened; this.from = null; }      // a new city
     // The right button moves the map, and so does the left one while there is no tool in your hand
     this.dragging = input.held('mouse-right', 'mouse-middle') || (!this.tool && input.held('mouse'));
@@ -26,18 +29,26 @@ export default class Tools extends Script {
     // A road only ends with a short click, so that you can still move the map while you build
     if (input.released('mouse-right') && this.tool === 'road' && this.right && Math.hypot(mouse.x - this.right[0], mouse.y - this.right[1]) < 6) this.from = null;
 
-    const [x, z] = p ? squareAt(p) : [-1, -1], hold = (n, most) => Math.max(0, Math.min(most - 1, n)), inMap = x >= 0 && z >= 0 && x < COLS && z < ROWS, look = !this.tool && on && (mouse.x || mouse.y) && !input.held('mouse', 'mouse-right');
+    const [x, z] = p ? squareAt(p) : [-1, -1], hold = (n, most) => Math.max(0, Math.min(most - 1, n)), inMap = x >= 0 && z >= 0 && x < COLS && z < ROWS, before = this.hover, look = !this.tool && on && (mouse.x || mouse.y) && !input.held('mouse', 'mouse-right');
     this.hover = look && inMap ? city.places.get(city.own.lotAt(p.x / METRE, p.z / METRE)) ?? city.places.get(at(x, z)) ?? null : null;
     // Who or what moves under the mouse? Far away you do not have to aim that well
     const spot = look ? scene.mouseOn(0.8 * METRE) : null;
     this.mover = spot ? world.game.life?.at(spot.x / METRE, spot.z / METRE, 0.5 + world.camera.now.far * 0.018) ?? null : null;
     this.lots = null; this.plan = null;
     if (this.tool === 'road') { this.build(p && on && inMap ? { x: p.x / METRE, z: p.z / METRE } : null); return; }
+    if (this.tool === 'family') { this.settle(p && on && inMap ? p : null, at(x, z)); return; }
+    if (before?.home && input.pressed('mouse')) this.near = [mouse.x, mouse.y, before]; if (this.near && input.released('mouse')) { const [a, b, place] = this.near; this.near = null; if (Math.hypot(mouse.x - a, mouse.y - b) < 6) { world.home.enter(place, 'live'); return; } }      // a click on the home of one of your families
     if (!this.tool || !p) { this.nothing(); return; }
     if (input.pressed('mouse') && inMap) this.from = [x, z];
     const to = [hold(x, COLS), hold(z, ROWS)], [a, b] = this.from ?? to;
     if (!this.from && (!on || !inMap)) { this.nothing(); return; }
     this.zone(p, a, b, ...to);
+  }
+  /** The tool for a family of your own: click on a free lot. */
+  settle(p, square) {
+    const { city } = world.game, { ground } = world, { own } = city; ground?.plan(); this.why = null; if (!p) { ground?.mark(null); return; }
+    const x = p.x / METRE, z = p.z / METRE, offer = [...own.offers.values()].find((l) => { const c = Math.cos(l.turn), s = Math.sin(l.turn), dx = x - l.x, dz = z - l.z; return Math.abs(dx * c - dz * s) < 7 && Math.abs(dx * s + dz * c) < 7; }), mine = own.lotAt(x, z), i = own.lots.has(mine) ? mine : offer?.i ?? square, lot = city.places.has(i) || !(this.why = city.whyNot(i)) ? i : -1; if (city.places.has(i) && !city.places.get(i).home) this.why = city.whyNot(i);
+    ground?.mark(this.why ? 'clear' : 'family', lot < 0 ? [] : [lot]); if (input.pressed('mouse')) world.home.choose(i);
   }
   nothing() { world.ground?.mark(null); world.ground?.plan(); }
 

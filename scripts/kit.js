@@ -24,7 +24,7 @@ export class Kit {
   /** A flat side with three or four corners, counter-clockwise when you look at it. `uvs` are metres on the surface. */
   side(corners, uvs, made, extra = this.limb) {
     hue.set(made.color);
-    const c = made.size ? [made.size[0] / 10, made.size[1] / 10, 0] : [hue.r, hue.g, hue.b];
+    const c = made.size ? [made.size[0] / 10, made.size[1] / 10, made.bars ?? 0] : [hue.r, hue.g, hue.b];
     for (const n of corners.length === 4 ? [0, 1, 2, 0, 2, 3] : [0, 1, 2]) {
       v.fromArray(corners[n]).applyMatrix4(this.place);
       this.points.push(v.x, v.y, v.z); this.uvs.push(...uvs[n]); this.colors.push(...c); this.looks.push(made.kind, made.paint, extra);
