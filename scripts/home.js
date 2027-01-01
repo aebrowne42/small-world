@@ -35,13 +35,13 @@ export default class Home extends Script {
     if (this.inCity) this.before = { ...camera.goal }; if (fresh) this.level = 0; tools.tool = null; tools.from = null; this.place = place; this.mode = mode; this.asking = null; if (!game.speed) game.speed = 1;
     if (fresh || mode === 'build') {      // flies there
       const turn = fresh ? l.turn * 180 / Math.PI + 32 + Math.round((camera.goal.turn - l.turn * 180 / Math.PI - 32) / 360) * 360 : camera.goal.turn; camera.fly = 1.6;
-      Object.assign(camera.goal, { x: l.x * METRE, z: l.z * METRE, far: mode === 'build' ? 6.9 : 5.6, turn });
+      Object.assign(camera.goal, { x: l.x * METRE, z: l.z * METRE, far: mode === 'build' ? 6.9 : 5.6, turn }); if (fresh) camera.goal.tilt = 0;
     }
     if (mode === 'build') this.builder.begin(); else this.living.begin(place); camera.home = this; world.sound?.play('pick');
   }
   /** What was built becomes real for the city: the car, the way to the door, the trees. */
   finish() { const { city } = world.game; this.builder.put(null); city.tell('home', this.place.i); world.game.keep(); }
-  leave() { if (this.inCity) return; const { camera } = world; if (this.mode === 'live') this.living.end(); else this.finish(); this.mode = 'city'; this.place = null; this.asking = null; this.marks.hide(); camera.home = null; camera.fly = 1.4; camera.goal.far = Math.max(22, this.before?.far ?? 30); world.game.speed ||= 1; world.game.keep(); }
+  leave() { if (this.inCity) return; const { camera } = world; if (this.mode === 'live') this.living.end(); else this.finish(); this.mode = 'city'; this.place = null; this.asking = null; this.marks.hide(); camera.home = null; camera.fly = 1.4; camera.goal.far = Math.max(22, this.before?.far ?? 30); camera.goal.tilt = this.before?.tilt ?? 0; world.game.speed ||= 1; world.game.keep(); }
   moveOut() { const { i } = this.place; this.leave(); world.game.city.moveOut(i); world.game.keep(); world.sound?.play('undo'); }
 
   // ---- how you look into the house ----

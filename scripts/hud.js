@@ -70,10 +70,10 @@ export default class Hud extends Script {
     for (const b of this.el.querySelectorAll('[data-speed]')) b.classList.toggle('on', Number(b.dataset.speed) === speed);
     for (const b of this.el.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === tools.tool);
     if (this.heard !== sound?.quiet) { this.heard = sound?.quiet; this.soundButton.innerHTML = this.heard ? ICONS.quiet : ICONS.loud; }
-    const first = !tools.tool && !city.zone.some((z) => z) && !city.own.roads.size, { plan } = tools;
-    this.help.hidden = !tools.tool && !first; this.shape.hidden = tools.tool !== 'road';
+    const first = !tools.tool && !city.zone.some((z) => z) && !city.own.roads.size, { plan } = tools, { known } = world.camera;
+    this.help.hidden = !tools.tool && !first && known; this.shape.hidden = tools.tool !== 'road';
     for (const b of this.shape.querySelectorAll('button')) b.classList.toggle('on', (b.dataset.curved === '1') === tools.curved);
-    this.put('help', tools.tool ? (tools.from ? (tools.tool === 'road' ? this.aboutRoad(plan) : s(tools.lots?.length ?? 0, 'lot') + (tools.tool === 'clear' && tools.roads ? ` and ${s(tools.roads, 'road')}` : '')) : tools.tool === 'family' && tools.why ? tools.why : HELP[tools.tool]) : 'Pick Neighborhood below, then drag over the land near the highway');
+    this.put('help', tools.tool ? (tools.from ? (tools.tool === 'road' ? this.aboutRoad(plan) : s(tools.lots?.length ?? 0, 'lot') + (tools.tool === 'clear' && tools.roads ? ` and ${s(tools.roads, 'road')}` : '')) : tools.tool === 'family' && tools.why ? tools.why : HELP[tools.tool]) : first ? 'Pick Neighborhood below, then drag over the land near the highway' : 'Drag with the middle mouse button to turn and tilt the view, or press Q and E');
     // The little window follows the mouse and stays on the screen
     this.tip.hidden = !tools.hover && !tools.mover;
     if (!this.tip.hidden) {

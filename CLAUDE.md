@@ -46,6 +46,7 @@ What the person making it wants:
 - Playing (L): click furniture, the floor, the pool, a person, or "Go out". People use the stairs by themselves. 1 to 6 choose the person, F follows. With nothing to do they think of something themselves. M goes back to the city.
 - While a family is played, a day of the city takes 60 seconds (`familyDay`), and while building the days stand still. While the city is managed, the family simply lives on: nobody ages, is born, leaves or dies, and their home stays exactly as it is.
 - Clear never takes a family home, or the own road it lies at. Only "The family moves out" does, after asking once more. Then they look for a home in the city like others.
+- The view: WASD, the arrows or the right mouse button move it, the wheel zooms. Dragging with the middle button (or Shift and the right one) turns and tilts it, Q and E turn it too. How steep it looks still follows the zoom, the tilt of the player is added to that (`tilt` in `camera.js`). A hint about it stays on the screen until the view was turned once (`save`, key `turned`). A family home begins with the usual tilt, and back in the city the old one returns.
 - One day is one second. A full map has about 1,800 people. It saves by itself every 4 seconds.
 
 ### Where things are

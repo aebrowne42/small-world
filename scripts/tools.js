@@ -6,30 +6,33 @@ import { LOT, METRE, squareAt, world } from './world.js';
 const TYPES = { homes: HOMES, shops: SHOPS, clear: NONE }, KEYS = { 1: 'homes', 2: 'shops', 3: 'clear', 4: 'road', 5: 'family' };
 
 export default class Tools extends Script {
-  start() { world.tools = this; this.tool = null; this.from = null; this.hover = null; this.mover = null; this.dragging = false; this.curved = save.get('curved', false); }
+  start() { world.tools = this; this.tool = null; this.from = null; this.hover = null; this.mover = null; this.dragging = this.turning = false; this.curved = save.get('curved', false); }
 
   /** Takes a tool in your hand. The same one again puts it away. */
   take(tool) { this.tool = this.tool === tool ? null : tool; this.from = null; world.sound?.play('pick'); }
   /** Straight or curved roads? */
   bend(curved) { this.curved = curved; save.set('curved', curved); world.sound?.play('pick'); }
 
+  /** Is the map moved or turned with the mouse? The middle button turns it, and so does the right one together with Shift, for a mouse without a middle button. */
+  grab(left) { const right = input.held('mouse-right'); this.turning = input.held('mouse-middle') || right && input.held('shift'); this.dragging = !this.turning && (right || left); }
+
   update() {
     const { city, opened } = world.game, { mouse } = input, on = document.elementFromPoint(mouse.x, mouse.y)?.tagName === 'CANVAS', p = scene.mouseOn(0);
     if (input.pressed('space') && !world.home?.asking) world.game.speed = world.game.speed ? 0 : 1;
     if (world.home?.asking || world.home?.inCity === false) {      // you are with a family: see home.js
-      this.dragging = input.held('mouse-right', 'mouse-middle') && !world.home.asking; this.hover = this.mover = this.lots = this.plan = null; this.opened = opened; if (world.home.asking?.lot >= 0) world.ground?.mark('family', [world.home.asking.lot]); else this.nothing(); return;
+      this.grab(false); if (world.home.asking) this.dragging = this.turning = false; this.hover = this.mover = this.lots = this.plan = null; this.opened = opened; if (world.home.asking?.lot >= 0) world.ground?.mark('family', [world.home.asking.lot]); else this.nothing(); return;
     }
     for (const [key, tool] of Object.entries(KEYS)) if (input.pressed(key)) this.take(tool);
     if (input.pressed('c') && this.tool === 'road') this.bend(!this.curved);
     if (input.pressed('escape')) { if (this.from) this.from = null; else this.tool = null; }
     if (this.opened !== opened) { this.opened = opened; this.from = null; }      // a new city
     // The right button moves the map, and so does the left one while there is no tool in your hand
-    this.dragging = input.held('mouse-right', 'mouse-middle') || (!this.tool && input.held('mouse'));
+    this.grab(!this.tool && input.held('mouse'));
     if (input.pressed('mouse-right')) { this.right = [mouse.x, mouse.y]; if (this.tool !== 'road') this.from = null; }
     // A road only ends with a short click, so that you can still move the map while you build
     if (input.released('mouse-right') && this.tool === 'road' && this.right && Math.hypot(mouse.x - this.right[0], mouse.y - this.right[1]) < 6) this.from = null;
 
-    const [x, z] = p ? squareAt(p) : [-1, -1], hold = (n, most) => Math.max(0, Math.min(most - 1, n)), inMap = x >= 0 && z >= 0 && x < COLS && z < ROWS, before = this.hover, look = !this.tool && on && (mouse.x || mouse.y) && !input.held('mouse', 'mouse-right');
+    const [x, z] = p ? squareAt(p) : [-1, -1], hold = (n, most) => Math.max(0, Math.min(most - 1, n)), inMap = x >= 0 && z >= 0 && x < COLS && z < ROWS, before = this.hover, look = !this.tool && on && (mouse.x || mouse.y) && !input.held('mouse', 'mouse-right', 'mouse-middle');
     this.hover = look && inMap ? city.places.get(city.own.lotAt(p.x / METRE, p.z / METRE)) ?? city.places.get(at(x, z)) ?? null : null;
     // Who or what moves under the mouse? Far away you do not have to aim that well
     const spot = look ? scene.mouseOn(0.8 * METRE) : null;
